@@ -1,0 +1,15 @@
+{
+  "name": "gmail-slack-notifications",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "22.x"},
+  "scripts": {
+    "authorize": "node --env-file=.env.local scripts/authorize.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "google-auth-library": "^9.15.1",
+    "mailparser": "^3.7.2"
+  }
+}

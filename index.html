@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GATP | Gmail to Slack</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#18283d;background:#f4f6f9;line-height:1.5}
+*{box-sizing:border-box}body{margin:0}header{background:#173753;color:white;padding:20px max(24px,calc((100vw - 1000px)/2));display:flex;align-items:center;gap:20px}header strong{font-size:22px;letter-spacing:1px}header span{border-left:1px solid #ffffff50;padding-left:20px;font-size:14px}
+main{max-width:1000px;margin:32px auto;padding:0 24px}h1{font-size:30px;margin:0 0 5px}h2{font-size:18px;margin:0 0 16px}p{margin:0 0 14px;color:#526277}.panel{background:white;border:1px solid #dce4ec;border-radius:10px;padding:22px;margin:18px 0;box-shadow:0 2px 9px #17375308}
+label{display:block;font-size:14px;font-weight:bold;margin-bottom:6px}input{padding:12px;border:1px solid #bac9d8;border-radius:6px;width:100%;font-size:15px}button{background:#173753;color:white;border:1px solid #173753;border-radius:6px;padding:11px 16px;font-size:14px;font-weight:bold;cursor:pointer}button.secondary{background:white;color:#173753}button:disabled{opacity:.45;cursor:wait}.row{display:flex;gap:10px;align-items:center}.row input{flex:1;min-width:0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{border:1px solid #dce4ec;border-radius:8px;padding:15px;min-width:0}.metric small{color:#526277;display:block}.metric b{display:block;font-size:17px;overflow-wrap:anywhere}.status{background:#eaf2f9;color:#173753;padding:12px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.status.error{background:#fff0ed;color:#9b3024}.status.ok{background:#edf8ef;color:#215c36}dl{display:grid;grid-template-columns:160px 1fr;gap:10px;overflow-wrap:anywhere}dt{font-weight:bold;color:#526277}dd{margin:0}details{margin-top:18px;color:#526277}summary{cursor:pointer}code{overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px}button.danger{background:#fff;color:#9b3024;border-color:#cf9f98}footer{font-size:13px;color:#526277;margin-top:20px}@media(max-width:640px){.stats{grid-template-columns:1fr}main{margin:22px auto}.row{flex-wrap:wrap}dl{grid-template-columns:1fr;gap:4px}header{padding:16px 24px}}
+</style>
+</head>
+<body>
+<header><strong>GATP</strong><span>Automation tools</span></header>
+<main>
+<h1>Gmail to Slack</h1>
+<p>Forward newly received emails from approved senders to a selected Slack channel.</p>
+<section class="panel">
+<h2>Administrator access</h2><label for="token">Admin secret</label>
+<form id="login" class="row"><input id="token" type="password" autocomplete="off" placeholder="Enter your Vercel ADMIN_SECRET" required><button type="submit">Check connection</button></form>
+<div id="notice" class="status" role="status">Enter your secret to view configuration and watch status.</div>
+</section>
+<section class="panel" id="dashboard" hidden>
+<h2>Connection status</h2>
+<div class="stats"><div class="metric"><small>Configuration</small><b id="config">—</b></div><div class="metric"><small>Gmail watch</small><b id="watch">—</b></div><div class="metric"><small>Last synchronization</small><b id="sync">—</b></div></div>
+<dl><dt>Connected mailbox</dt><dd id="mailbox">—</dd><dt>Approved senders</dt><dd id="senders">—</dd><dt>Push endpoint</dt><dd id="endpoint">—</dd><dt>Watch expires</dt><dd id="expires">—</dd><dt>Last run forwarded</dt><dd id="count">—</dd></dl>
+<div class="actions"><button data-action="start">Activate watch</button><button data-action="sync" class="secondary">Sync now</button><button data-action="renew" class="secondary">Renew watch</button></div>
+<details><summary>Recovery: expired Gmail history</summary><p>Review and manually forward any missed messages first. Reset starts from the current mailbox state and skips unprocessed historical messages.</p><button data-action="reset" class="danger">Reset watch checkpoint</button></details>
+</section>
+<footer>Sender addresses, Slack webhook and credentials are configured in Vercel environment variables. Email content is sent only to Slack; the database stores checkpoints and message IDs.</footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id);let busy=false;
+function notice(message,kind=''){byId('notice').textContent=message;byId('notice').className='status '+kind;}
+function set(id,value){byId(id).textContent=value??'—';}
+function date(value){if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleString();}
+async function request(method='GET',data){
+ const r=await fetch('/api/admin',{method,headers:{Authorization:'Bearer '+byId('token').value,'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
+ const j=await r.json();if(!r.ok)throw new Error(j.error||'Request failed');return j;
+}
+async function refresh(show=true){
+ const d=await request();const s=d.state||{};byId('dashboard').hidden=false;
+ set('config',d.missing.length?'Missing settings':'Configured');set('watch',!s.historyId?'Not started':s.expiresAt>Date.now()?'Active':'Expired');set('sync',date(s.lastSync));set('mailbox',d.mailbox||'—');set('senders',d.senders||'—');set('endpoint',d.endpoint||'—');set('expires',date(s.expiresAt));set('count',s.lastForwardedCount);
+ if(show)notice(d.missing.length?'Missing environment variables: '+d.missing.join(', '):'Configuration loaded. Activate the watch only after the push subscription is configured.',d.missing.length?'error':'ok');
+ document.querySelector('[data-action="start"]').disabled=!!s.historyId||!!d.missing.length;
+ document.querySelectorAll('[data-action]:not([data-action="start"])').forEach(el=>el.disabled=!s.historyId||!!d.missing.length);
+}
+async function perform(action){
+ if(busy)return;let confirm;
+ if(action==='reset'){confirm=window.prompt('Type SKIP MISSED EMAIL to reset the checkpoint');if(confirm!=='SKIP MISSED EMAIL')return;}
+ busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);notice('Working…');
+ try{const r=await request('POST',{action,confirm});await refresh(false);notice(r.message||(r.count===undefined?'Completed.':'Sync complete. Forwarded '+r.count+' message(s).'),'ok');}
+ catch(e){notice(e.message,'error');try{await refresh(false);}catch{}}
+ finally{busy=false;byId('login').querySelector('button').disabled=false;}
+}
+byId('login').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;try{await refresh();}catch(e){byId('dashboard').hidden=true;notice(e.message,'error');}});
+document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>perform(el.dataset.action)));
+byId('token').addEventListener('input',()=>{byId('dashboard').hidden=true;notice('Check connection to continue.');});
+</script>
+</body></html>
