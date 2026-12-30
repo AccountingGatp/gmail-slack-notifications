@@ -30,3 +30,11 @@ test('Slack formatting escapes mentions and truncates oversized body',()=>{
   assert.match(text,/a%2Fb/);
   assert.ok(text.length<40000);
 });
+
+test('Slack destination supports channel IDs, not direct messages or URLs',async()=>{
+  const {validChannelId}=await import('../lib/core.js');
+  assert.equal(validChannelId('C0123456789'),true);
+  assert.equal(validChannelId('G0123456789'),true);
+  assert.equal(validChannelId('D0123456789'),false);
+  assert.equal(validChannelId('https://slack.com/channel'),false);
+});

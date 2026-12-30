@@ -16,9 +16,10 @@ In Google Auth Platform > Clients, use a **Web application** OAuth client with t
 
 ```
 http://localhost:8765/oauth/callback
+https://YOUR_DEPLOYMENT.vercel.app/api/auth
 ```
 
-In Google Auth Platform > Data Access, add `https://www.googleapis.com/auth/gmail.modify`. Modify scope is needed to add the tracking label; the app does not delete messages or mark them read. Reauthorize if previously granted only read-only scope. For Google Workspace an Internal app may be appropriate if permitted by your administrator. External apps in Testing may issue refresh tokens that expire after seven days. Production/verification and Workspace admin controls still apply. [Google OAuth documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
+The first URI is for the local Gmail refresh token; the second is for dashboard Google sign-in. Replace YOUR_DEPLOYMENT with your actual production domain. In Google Auth Platform > Data Access, add `https://www.googleapis.com/auth/gmail.modify`. Modify scope is needed to add the tracking label; the app does not delete messages or mark them read. Reauthorize if previously granted only read-only scope. For Google Workspace an Internal app may be appropriate if permitted by your administrator. External apps in Testing may issue refresh tokens that expire after seven days. Production/verification and Workspace admin controls still apply. [Google OAuth documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 ## 2. Get the Gmail refresh token locally
 
@@ -39,11 +40,11 @@ Open the displayed authorization URL, sign in to the intended Gmail account and 
 
 ## 3. Slack
 
-Open [Slack Apps](https://api.slack.com/apps), create an app from scratch, enable Incoming Webhooks, and create a webhook for the intended restricted channel. Copy the private webhook URL into Vercel.
+Open [Slack Apps](https://api.slack.com/apps), create or select an app, then open **OAuth & Permissions**. Add Bot Token Scope `chat:write`. Install or reinstall the app in your workspace. Copy the Bot User OAuth Token (starts with `xoxb-`) into Vercel's `SLACK_BOT_TOKEN`. Invite the app to the intended channel; open the channel details and copy the Channel ID. The website allows you to configure the channel dynamically; an incoming webhook is no longer required.
 
 ## 4. Vercel
 
-Import the repository, framework preset **Other**, Node.js 22, with default build/output settings. Configure the following Production environment variables and redeploy. Remove prior UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN variables if present.
+Import the repository, framework preset **Other**, Node.js 22, with default build/output settings. Configure the following Production environment variables and redeploy. Remove prior UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, ADMIN_SECRET and SLACK_WEBHOOK_URL variables if present.
 
 | Variable | Value |
 |---|---|
@@ -52,16 +53,16 @@ Import the repository, framework preset **Other**, Node.js 22, with default buil
 | GMAIL_REFRESH_TOKEN | Token obtained in step 2 with gmail.modify |
 | GMAIL_EMAIL | Receiving mailbox email |
 | ALLOWED_SENDERS | Exact email address(es), comma-separated |
-| SLACK_WEBHOOK_URL | Slack Incoming Webhook URL |
+| SLACK_BOT_TOKEN | Slack Bot User OAuth Token (xoxb-...) |
 | GMAIL_TOPIC | projects/YOUR_PROJECT_ID/topics/gmail-notifications |
 | PUBSUB_SUBSCRIPTION | projects/YOUR_PROJECT_ID/subscriptions/gmail-notifications-sub |
 | PUBSUB_SERVICE_ACCOUNT | Service account email used for authenticated push |
 | PUBSUB_AUDIENCE | https://YOUR_DEPLOYMENT.vercel.app/api/gmail-push |
 | FORWARD_FROM | Fixed start date/time with timezone, e.g. 2026-12-30T18:00:00+05:30 (choose your actual start time) |
-| ADMIN_SECRET | Random private string at least 32 characters |
-| CRON_SECRET | Different random private string at least 32 characters |
+| CRON_SECRET | Private random string at least 32 characters; cron and session signing |
+| ADMIN_EMAIL | Optional authorized Google sign-in email; defaults to GMAIL_EMAIL |
 
-Generate each secret separately with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep them private. **FORWARD_FROM prevents sending old emails.** Set it to the actual time forwarding should begin; do not move it forward on each deployment or you may skip messages. An earlier date can forward historical emails. Choose the cutoff carefully before activation.
+Generate CRON_SECRET with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep it private. **FORWARD_FROM prevents sending old emails.** Set it to the actual time forwarding should begin; do not move it forward on each deployment or you may skip messages. An earlier date can forward historical emails. Choose the cutoff carefully before activation.
 
 Use the stable production domain and set PUBSUB_AUDIENCE to the exact final push URL. Ensure deployment protection permits /api/gmail-push; the route verifies the signed Google ID token itself.
 
@@ -81,8 +82,8 @@ The Pub/Sub service agent may require Service Account Token Creator permission o
 
 ## 6. Activate and test
 
-1. Open the deployed application, enter ADMIN_SECRET and select Check connection.
-2. Confirm the receiving mailbox, exact sender allowlist and forwarding start date.
+1. Open the deployed application and sign in with the authorized Google account (GMAIL_EMAIL by default). No admin password entry is needed.
+2. Enter and save the Slack Channel ID. Confirm the receiving mailbox, exact sender allowlist and forwarding start date. Saving checks the Slack token; the room must allow the bot to post.
 3. Click Activate watch. This creates `SLACK_FORWARDED` in Gmail, registers Gmail's watch, then checks for eligible email received since FORWARD_FROM.
 4. Send a test email from an allowed address. Check the Slack channel and the label on the original Gmail message.
 5. Send one from another address (should not post). Click Sync now (already labeled email should not repost).
@@ -96,7 +97,7 @@ Daily Vercel cron at 06:00 UTC renews the Gmail watch and checks for missed emai
 - There is no database, durable lock, or history cursor. Gmail labels provide best-effort deduplication. Simultaneous pushes can both see an unlabeled message, and a failure after Slack accepts it but before Gmail labels it can cause a duplicate.
 - A failed Slack post leaves the message unlabeled; retries and daily synchronization will check for it again. Gmail indexing may be delayed. Very large backlogs may require multiple retries. No guaranteed instant delivery SLA.
 - The exact parsed From address is compared, not its display name; this does not authenticate the sender's real-world identity. Treat spoofing as possible.
-- Single receiving mailbox and Slack channel; change ALLOWED_SENDERS or webhook via Vercel variables and redeploy. Keep FORWARD_FROM unchanged unless intentionally changing the eligible date range. Do not delete the tracking label.
+- Single receiving mailbox and Slack channel; change ALLOWED_SENDERS via Vercel variables and redeploy. Change the Channel ID through the signed-in dashboard. Its value is persisted as the hidden Gmail label SLACK_DESTINATION_<channel ID>, without an external database. Only one such label may exist; do not manually edit or apply it to emails. If a channel change overlaps an active forwarding run, that run may finish using the previous channel. Keep FORWARD_FROM unchanged unless intentionally changing the eligible date range. Do not delete the tracking label.
 - To stop forwarding, disable push and cron and revoke the Gmail OAuth grant if no longer required.
 - `npm test` runs the local unit tests. A live end-to-end test requires the actual private credentials and Slack webhook.
 
@@ -104,7 +105,8 @@ Daily Vercel cron at 06:00 UTC renews the Gmail watch and checks for missed emai
 
 - `index.html` — administrator dashboard
 - `api/gmail-push.js` — authenticated push endpoint
-- `api/admin.js` — authenticated administrator actions
+- `api/admin.js` — Google-session-protected channel configuration and automation actions
+- `api/auth.js` — Google sign-in and sign-out
 - `api/renew.js` — scheduled watch renewal
 - `lib/service.js` — Gmail label, search, sender checks and Slack forwarding
 - `scripts/authorize.mjs` — local OAuth authorization helper
