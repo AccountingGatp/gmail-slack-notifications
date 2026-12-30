@@ -8,7 +8,7 @@ if(!process.env.GOOGLE_CLIENT_ID||!process.env.GOOGLE_CLIENT_SECRET) throw Error
 const state=randomBytes(32).toString('base64url');
 const verifier=randomBytes(48).toString('base64url');
 const challenge=createHash('sha256').update(verifier).digest('base64url');
-const url=client.generateAuthUrl({access_type:'offline',prompt:'consent',scope:['https://www.googleapis.com/auth/gmail.readonly'],state,code_challenge:challenge,code_challenge_method:'S256'});
+const url=client.generateAuthUrl({access_type:'offline',prompt:'consent',scope:['https://www.googleapis.com/auth/gmail.modify'],state,code_challenge:challenge,code_challenge_method:'S256'});
 const server=createServer(async (req,res)=>{
   const target=new URL(req.url,redirect);
   if(target.pathname!=='/oauth/callback') {res.writeHead(404).end();return;}

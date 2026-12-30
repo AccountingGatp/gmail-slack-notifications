@@ -22,12 +22,12 @@ label{display:block;font-size:14px;font-weight:bold;margin-bottom:6px}input{padd
 </section>
 <section class="panel" id="dashboard" hidden>
 <h2>Connection status</h2>
-<div class="stats"><div class="metric"><small>Configuration</small><b id="config">—</b></div><div class="metric"><small>Gmail watch</small><b id="watch">—</b></div><div class="metric"><small>Last synchronization</small><b id="sync">—</b></div></div>
-<dl><dt>Connected mailbox</dt><dd id="mailbox">—</dd><dt>Approved senders</dt><dd id="senders">—</dd><dt>Push endpoint</dt><dd id="endpoint">—</dd><dt>Watch expires</dt><dd id="expires">—</dd><dt>Last run forwarded</dt><dd id="count">—</dd></dl>
+<div class="stats"><div class="metric"><small>Configuration</small><b id="config">—</b></div><div class="metric"><small>Tracking label</small><b id="watch">—</b></div><div class="metric"><small>Last manual synchronization</small><b id="sync">—</b></div></div>
+<dl><dt>Connected mailbox</dt><dd id="mailbox">—</dd><dt>Approved senders</dt><dd id="senders">—</dd><dt>Push endpoint</dt><dd id="endpoint">—</dd><dt>Forward mail from</dt><dd id="cutoff">—</dd><dt>Watch expires (last renewal)</dt><dd id="expires">—</dd><dt>Last manual run forwarded</dt><dd id="count">—</dd></dl>
 <div class="actions"><button data-action="start">Activate watch</button><button data-action="sync" class="secondary">Sync now</button><button data-action="renew" class="secondary">Renew watch</button></div>
-<details><summary>Recovery: expired Gmail history</summary><p>Review and manually forward any missed messages first. Reset starts from the current mailbox state and skips unprocessed historical messages.</p><button data-action="reset" class="danger">Reset watch checkpoint</button></details>
+<p style="margin-top:14px">Successfully forwarded emails are marked with the Gmail label <strong>SLACK_FORWARDED</strong>. Keep this label on the messages to prevent re-forwarding. Watch expiration and manual-run details are shown only for the current dashboard session.</p>
 </section>
-<footer>Sender addresses, Slack webhook and credentials are configured in Vercel environment variables. Email content is sent only to Slack; the database stores checkpoints and message IDs.</footer>
+<footer>Sender addresses, Slack webhook and credentials are configured in Vercel environment variables. Email content is sent to Slack; the Gmail tracking label replaces a separate database.</footer>
 </main>
 <script>
 const byId=id=>document.getElementById(id);let busy=false;
@@ -40,16 +40,15 @@ async function request(method='GET',data){
 }
 async function refresh(show=true){
  const d=await request();const s=d.state||{};byId('dashboard').hidden=false;
- set('config',d.missing.length?'Missing settings':'Configured');set('watch',!s.historyId?'Not started':s.expiresAt>Date.now()?'Active':'Expired');set('sync',date(s.lastSync));set('mailbox',d.mailbox||'—');set('senders',d.senders||'—');set('endpoint',d.endpoint||'—');set('expires',date(s.expiresAt));set('count',s.lastForwardedCount);
+ set('config',d.missing.length?'Missing settings':s.connected?'Gmail connected':'Configured');set('watch',s.labelReady?'Created':'Not created');set('mailbox',d.mailbox||'—');set('senders',d.senders||'—');set('endpoint',d.endpoint||'—');set('cutoff',date(d.forwardFrom));
  if(show)notice(d.missing.length?'Missing environment variables: '+d.missing.join(', '):'Configuration loaded. Activate the watch only after the push subscription is configured.',d.missing.length?'error':'ok');
- document.querySelector('[data-action="start"]').disabled=!!s.historyId||!!d.missing.length;
- document.querySelectorAll('[data-action]:not([data-action="start"])').forEach(el=>el.disabled=!s.historyId||!!d.missing.length);
+ document.querySelector('[data-action="start"]').disabled=!!d.missing.length;
+ document.querySelectorAll('[data-action]:not([data-action="start"])').forEach(el=>el.disabled=!s.labelReady||!!d.missing.length);
 }
 async function perform(action){
- if(busy)return;let confirm;
- if(action==='reset'){confirm=window.prompt('Type SKIP MISSED EMAIL to reset the checkpoint');if(confirm!=='SKIP MISSED EMAIL')return;}
+ if(busy)return;
  busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);notice('Working…');
- try{const r=await request('POST',{action,confirm});await refresh(false);notice(r.message||(r.count===undefined?'Completed.':'Sync complete. Forwarded '+r.count+' message(s).'),'ok');}
+ try{const r=await request('POST',{action});await refresh(false);set('sync',date(r.lastSync));set('count',r.count);if(r.expiresAt)set('expires',date(r.expiresAt));notice(r.message||(r.count===undefined?'Completed.':'Sync complete. Forwarded '+r.count+' message(s).'),'ok');}
  catch(e){notice(e.message,'error');try{await refresh(false);}catch{}}
  finally{busy=false;byId('login').querySelector('button').disabled=false;}
 }
