@@ -7,7 +7,7 @@
 :root{font-family:Arial,Helvetica,sans-serif;color:#18283d;background:#f4f6f9;line-height:1.5}
 *{box-sizing:border-box}body{margin:0}header{background:#173753;color:white;padding:20px max(24px,calc((100vw - 1000px)/2));display:flex;align-items:center;gap:20px}header strong{font-size:22px;letter-spacing:1px}header span{border-left:1px solid #ffffff50;padding-left:20px;font-size:14px}
 main{max-width:1000px;margin:32px auto;padding:0 24px}h1{font-size:30px;margin:0 0 5px}h2{font-size:18px;margin:0 0 16px}p{margin:0 0 14px;color:#526277}.panel{background:white;border:1px solid #dce4ec;border-radius:10px;padding:22px;margin:18px 0;box-shadow:0 2px 9px #17375308}
-label{display:block;font-size:14px;font-weight:bold;margin-bottom:6px}input{padding:12px;border:1px solid #bac9d8;border-radius:6px;width:100%;font-size:15px}button{background:#173753;color:white;border:1px solid #173753;border-radius:6px;padding:11px 16px;font-size:14px;font-weight:bold;cursor:pointer}button.secondary{background:white;color:#173753}button:disabled{opacity:.45;cursor:wait}.row{display:flex;gap:10px;align-items:center}.row input{flex:1;min-width:0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{border:1px solid #dce4ec;border-radius:8px;padding:15px;min-width:0}.metric small{color:#526277;display:block}.metric b{display:block;font-size:17px;overflow-wrap:anywhere}.status{background:#eaf2f9;color:#173753;padding:12px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.status.error{background:#fff0ed;color:#9b3024}.status.ok{background:#edf8ef;color:#215c36}dl{display:grid;grid-template-columns:160px 1fr;gap:10px;overflow-wrap:anywhere}dt{font-weight:bold;color:#526277}dd{margin:0}details{margin-top:18px;color:#526277}summary{cursor:pointer}code{overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px}button.danger{background:#fff;color:#9b3024;border-color:#cf9f98}footer{font-size:13px;color:#526277;margin-top:20px}@media(max-width:640px){.stats{grid-template-columns:1fr}main{margin:22px auto}.row{flex-wrap:wrap}dl{grid-template-columns:1fr;gap:4px}header{padding:16px 24px}}
+label{display:block;font-size:14px;font-weight:bold;margin-bottom:6px}input,textarea{padding:12px;border:1px solid #bac9d8;border-radius:6px;width:100%;font-size:15px}textarea{resize:vertical;font:inherit;min-height:92px}button{background:#173753;color:white;border:1px solid #173753;border-radius:6px;padding:11px 16px;font-size:14px;font-weight:bold;cursor:pointer}button.secondary{background:white;color:#173753}button:disabled{opacity:.45;cursor:wait}.row{display:flex;gap:10px;align-items:center}.row input{flex:1;min-width:0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{border:1px solid #dce4ec;border-radius:8px;padding:15px;min-width:0}.metric small{color:#526277;display:block}.metric b{display:block;font-size:17px;overflow-wrap:anywhere}.status{background:#eaf2f9;color:#173753;padding:12px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.status.error{background:#fff0ed;color:#9b3024}.status.ok{background:#edf8ef;color:#215c36}dl{display:grid;grid-template-columns:160px 1fr;gap:10px;overflow-wrap:anywhere}dt{font-weight:bold;color:#526277}dd{margin:0}details{margin-top:18px;color:#526277}summary{cursor:pointer}code{overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px}button.danger{background:#fff;color:#9b3024;border-color:#cf9f98}footer{font-size:13px;color:#526277;margin-top:20px}@media(max-width:640px){.stats{grid-template-columns:1fr}main{margin:22px auto}.row{flex-wrap:wrap}dl{grid-template-columns:1fr;gap:4px}header{padding:16px 24px}}
 </style>
 </head>
 <body>
@@ -16,11 +16,19 @@ label{display:block;font-size:14px;font-weight:bold;margin-bottom:6px}input{padd
 <h1>Gmail to Slack</h1>
 <p>Forward newly received emails from approved senders to a selected Slack channel.</p>
 <section class="panel">
-<h2>Slack destination</h2>
+<h2>Forwarding settings</h2>
+<label for="channel">Slack Channel ID</label>
 <form id="channelForm" class="row"><input id="channel" autocomplete="off" placeholder="Enter Slack Channel ID (e.g. C0123456789)" required pattern="[CcGg][A-Za-z0-9]{8,31}" disabled><button id="save" type="submit" disabled>Save channel</button></form>
 <p style="margin-top:10px">Copy the Channel ID from the Slack channel details. Make sure the Slack bot has been added to that channel.</p>
+<form id="sendersForm">
+<label for="senderInput">Allowed Sender Emails</label>
+<textarea id="senderInput" rows="3" maxlength="6500" autocomplete="off" spellcheck="false" placeholder="client@example.com&#10;another@example.com" disabled></textarea>
+<p>Enter up to 25 addresses, one per line or comma-separated. Only these senders will be forwarded. Saving an empty list pauses forwarding.</p>
+<button id="saveSenders" type="submit" disabled>Save senders</button>
+</form>
+<p style="margin-top:10px">Newly added addresses may match unforwarded emails received since the configured forwarding start date.</p>
 <div class="actions"><button id="signin" type="button">Sign in with Google</button><button id="signout" class="secondary" type="button" hidden>Sign out</button></div>
-<div id="notice" class="status" role="status">Sign in with your authorized Google account to set the Slack channel.</div>
+<div id="notice" class="status" role="status">Sign in with your authorized Google account to edit forwarding settings.</div>
 </section>
 <section class="panel" id="dashboard" hidden>
 <h2>Connection status</h2>
@@ -29,7 +37,7 @@ label{display:block;font-size:14px;font-weight:bold;margin-bottom:6px}input{padd
 <div class="actions"><button data-action="start">Activate watch</button><button data-action="sync" class="secondary">Sync now</button><button data-action="renew" class="secondary">Renew watch</button></div>
 <p style="margin-top:14px">Successfully forwarded emails are marked with the Gmail label <strong>SLACK_FORWARDED</strong>. Keep this label on the messages to prevent re-forwarding. Watch expiration and manual-run details are shown only for the current dashboard session.</p>
 </section>
-<footer>Sender addresses, Slack bot token and credentials are configured in Vercel environment variables. The destination channel is saved in a hidden Gmail label. Email content is sent to Slack; the Gmail tracking label replaces a separate database.</footer>
+<footer>Slack bot token and credentials are configured in Vercel environment variables. Sender addresses and the destination channel are saved in hidden Gmail labels. Email content is sent to Slack; the Gmail tracking label replaces a separate database.</footer>
 </main>
 <script>
 const byId=id=>document.getElementById(id);let busy=false,signedIn=false,configured=false;
@@ -40,17 +48,18 @@ async function request(method='GET',data){
  const r=await fetch('/api/admin',{method,headers:{'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
  const j=await r.json();if(!r.ok){const e=new Error(j.error||'Request failed');e.status=r.status;throw e;}return j;
 }
-function authUI(auth){signedIn=auth;byId('signin').hidden=auth;byId('signout').hidden=!auth;byId('channel').disabled=!auth||!configured;byId('save').disabled=!auth||!configured;}
+function authUI(auth){signedIn=auth;byId('signin').hidden=auth;byId('signout').hidden=!auth;byId('channel').disabled=!auth||!configured;byId('save').disabled=!auth||!configured;byId('senderInput').disabled=!auth||!configured;byId('saveSenders').disabled=!auth||!configured;}
 async function refresh(show=true){
  try {
  const d=await request();const s=d.state||{};configured=!d.missing.length;authUI(true);byId('dashboard').hidden=false;
- set('config',!configured?'Missing settings':s.connected?'Gmail connected':'Configured');set('watch',s.labelReady?'Created':'Not created');set('mailbox',d.mailbox||'—');set('senders',d.senders||'—');set('endpoint',d.endpoint||'—');set('cutoff',date(d.forwardFrom));
+ set('config',!configured?'Missing settings':s.connected?'Gmail connected':'Configured');set('watch',s.labelReady?'Created':'Not created');set('mailbox',d.mailbox||'—');set('senders',(s.senders||[]).join(', ')||'No approved senders');set('endpoint',d.endpoint||'—');set('cutoff',date(d.forwardFrom));
  byId('channel').value=s.channel||'';
- if(show)notice(!configured?'Missing environment variables: '+d.missing.join(', '):s.channel?'Slack channel saved. Activate watch once Pub/Sub is configured.':'Enter and save a Slack Channel ID.',!configured?'error':'ok');
- document.querySelector('[data-action="start"]').disabled=!configured||!s.channel;
+ byId('senderInput').value=(s.senders||[]).join('\n');
+ if(show)notice(!configured?'Missing environment variables: '+d.missing.join(', '):s.channel&&(s.senders||[]).length?'Forwarding settings saved. Activate watch once Pub/Sub is configured.':'Enter and save a Slack Channel ID and at least one sender.',!configured?'error':'ok');
+ document.querySelector('[data-action="start"]').disabled=!configured||!s.channel||!(s.senders||[]).length;
  document.querySelectorAll('[data-action]:not([data-action="start"])').forEach(el=>el.disabled=!configured||!s.labelReady||!s.channel);
  }catch(e){
- if(e.status===401){configured=false;authUI(false);byId('dashboard').hidden=true;notice('Sign in with your authorized Google account to set the Slack channel.');return;}
+ if(e.status===401){configured=false;authUI(false);byId('dashboard').hidden=true;notice('Sign in with your authorized Google account to edit forwarding settings.');return;}
  if(e.status!==401){authUI(true);notice(e.message,'error');}throw e;
  }
 }
@@ -58,15 +67,20 @@ async function perform(action,extra={}){
  if(busy||!signedIn)return;
  busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);notice('Working…');
  try{
+ const senderDraft=byId('senderInput').value,channelDraft=byId('channel').value;
  const r=await request('POST',{action,...extra});await refresh(false);
+ if(action==='saveChannel')byId('senderInput').value=senderDraft;
+ if(action==='saveSenders')byId('channel').value=channelDraft;
  if(action==='saveChannel')notice('Slack channel saved: '+r.channel,'ok');
+ else if(action==='saveSenders')notice(r.senders.length?'Saved '+r.senders.length+' approved sender(s).':'No approved senders. Forwarding is paused.','ok');
  else{set('sync',date(r.lastSync));set('count',r.count);if(r.expiresAt)set('expires',date(r.expiresAt));notice(r.message||'Sync complete. Forwarded '+r.count+' message(s).','ok');}
  }catch(e){notice(e.message,'error');try{await refresh(false);}catch{}}
- finally{busy=false;byId('signin').disabled=false;byId('signout').disabled=false;byId('save').disabled=!signedIn||!configured;}
+ finally{busy=false;byId('signin').disabled=false;byId('signout').disabled=false;byId('save').disabled=!signedIn||!configured;byId('saveSenders').disabled=!signedIn||!configured;}
 }
 byId('signin').addEventListener('click',()=>location.assign('/api/auth'));
 byId('signout').addEventListener('click',async()=>{try{await fetch('/api/auth',{method:'POST'});location.reload();}catch(e){notice('Sign out failed.','error');}});
 byId('channelForm').addEventListener('submit',e=>{e.preventDefault();const channel=byId('channel').value.trim().toUpperCase();if(!/^[CG][A-Z0-9]{8,31}$/.test(channel)){notice('Enter a valid Slack Channel ID.','error');return;}perform('saveChannel',{channel});});
+byId('sendersForm').addEventListener('submit',e=>{e.preventDefault();const value=byId('senderInput').value.trim();if(!value&&!window.confirm('Remove all approved senders and pause forwarding?'))return;perform('saveSenders',{senders:value});});
 document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>perform(el.dataset.action)));
 refresh().catch(()=>{});
 </script>
