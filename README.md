@@ -44,7 +44,7 @@ Open [Slack Apps](https://api.slack.com/apps), create or select an app, then ope
 
 ## 4. Vercel
 
-Import the repository, framework preset **Other**, Node.js 22, with default build/output settings. Configure the following Production environment variables and redeploy. Remove prior UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, ADMIN_SECRET, ALLOWED_SENDERS and SLACK_WEBHOOK_URL variables if present.
+Import the repository, framework preset **Other**, Node.js 22, with default build/output settings. Configure the following Production environment variables and redeploy. Remove prior UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, ADMIN_SECRET and SLACK_WEBHOOK_URL variables if present.
 
 | Variable | Value |
 |---|---|
@@ -52,6 +52,7 @@ Import the repository, framework preset **Other**, Node.js 22, with default buil
 | GOOGLE_CLIENT_SECRET | OAuth client secret |
 | GMAIL_REFRESH_TOKEN | Token obtained in step 2 with gmail.modify |
 | GMAIL_EMAIL | Receiving mailbox email |
+| ALLOWED_SENDERS | Exact email address(es), comma-separated |
 | SLACK_BOT_TOKEN | Slack Bot User OAuth Token (xoxb-...) |
 | GMAIL_TOPIC | projects/YOUR_PROJECT_ID/topics/gmail-notifications |
 | PUBSUB_SUBSCRIPTION | projects/YOUR_PROJECT_ID/subscriptions/gmail-notifications-sub |
@@ -82,7 +83,7 @@ The Pub/Sub service agent may require Service Account Token Creator permission o
 ## 6. Activate and test
 
 1. Open the deployed application and sign in with the authorized Google account (GMAIL_EMAIL by default). No admin password entry is needed.
-2. Enter and save the Slack Channel ID and Allowed Sender Emails (up to 25, comma-separated or one per line). Confirm the receiving mailbox and forwarding start date. Saving checks the Slack token; the room must allow the bot to post.
+2. Enter and save the Slack Channel ID. Confirm the receiving mailbox, exact sender allowlist and forwarding start date. Saving checks the Slack token; the room must allow the bot to post.
 3. Click Activate watch. This creates `SLACK_FORWARDED` in Gmail, registers Gmail's watch, then checks for eligible email received since FORWARD_FROM.
 4. Send a test email from an allowed address. Check the Slack channel and the label on the original Gmail message.
 5. Send one from another address (should not post). Click Sync now (already labeled email should not repost).
@@ -96,15 +97,15 @@ Daily Vercel cron at 06:00 UTC renews the Gmail watch and checks for missed emai
 - There is no database, durable lock, or history cursor. Gmail labels provide best-effort deduplication. Simultaneous pushes can both see an unlabeled message, and a failure after Slack accepts it but before Gmail labels it can cause a duplicate.
 - A failed Slack post leaves the message unlabeled; retries and daily synchronization will check for it again. Gmail indexing may be delayed. Very large backlogs may require multiple retries. No guaranteed instant delivery SLA.
 - The exact parsed From address is compared, not its display name; this does not authenticate the sender's real-world identity. Treat spoofing as possible.
-- Single receiving mailbox and Slack channel; change approved senders and channel through the signed-in dashboard. Each sender is persisted as a hidden Gmail label `SLACK_SENDER_<email address>`; channel is stored as `SLACK_DESTINATION_<channel ID>`. No external database or redeploy required. Do not manually edit or apply these configuration labels to emails. Saving an empty sender list pauses forwarding; previous ALLOWED_SENDERS environment values are ignored and must be entered in the dashboard. An active forwarding run may finish using its previous sender list or channel. Newly added senders can match unforwarded emails received since FORWARD_FROM. If a multi-label save fails midway, verify the saved list and retry. Keep FORWARD_FROM unchanged unless intentionally changing the eligible date range. Do not delete the tracking label.
+- Single receiving mailbox and Slack channel; change ALLOWED_SENDERS via Vercel variables and redeploy. Change the Channel ID through the signed-in dashboard. Its value is persisted as the hidden Gmail label SLACK_DESTINATION_<channel ID>, without an external database. Only one such label may exist; do not manually edit or apply it to emails. If a channel change overlaps an active forwarding run, that run may finish using the previous channel. Keep FORWARD_FROM unchanged unless intentionally changing the eligible date range. Do not delete the tracking label.
 - To stop forwarding, disable push and cron and revoke the Gmail OAuth grant if no longer required.
-- `npm test` runs the local unit tests. A live end-to-end test requires the actual private credentials and Slack bot token.
+- `npm test` runs the local unit tests. A live end-to-end test requires the actual private credentials and Slack webhook.
 
 ## Files
 
 - `index.html` — administrator dashboard
 - `api/gmail-push.js` — authenticated push endpoint
-- `api/admin.js` — Google-session-protected sender and channel configuration and automation actions
+- `api/admin.js` — Google-session-protected channel configuration and automation actions
 - `api/auth.js` — Google sign-in and sign-out
 - `api/renew.js` — scheduled watch renewal
 - `lib/service.js` — Gmail label, search, sender checks and Slack forwarding
